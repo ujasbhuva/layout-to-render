@@ -1,0 +1,88 @@
+diff --git a/packages/ltx-pipelines-mlx/src/ltx_pipelines_mlx/ic_lora.py b/packages/ltx-pipelines-mlx/src/ltx_pipelines_mlx/ic_lora.py
+index 8e747d1..70a887e 100644
+--- a/packages/ltx-pipelines-mlx/src/ltx_pipelines_mlx/ic_lora.py
++++ b/packages/ltx-pipelines-mlx/src/ltx_pipelines_mlx/ic_lora.py
+@@ -152,7 +152,19 @@ class ICLoraPipeline(BasePipeline):
+         if self.upsampler is None:
+             import json
+ 
+-            name = "spatial_upscaler_x2_v1_1"
++            # 2.3 packs ship v1_1; 2.5 packs ship only v1_0. Fail loud when
++            # neither exists: a randomly initialised upsampler decodes into a
++            # periodic mosaic with no other error.
++            name = next(
++                (
++                    stem
++                    for stem in ("spatial_upscaler_x2_v1_1", "spatial_upscaler_x2_v1_0")
++                    if (model_dir / f"{stem}.safetensors").exists()
++                ),
++                None,
++            )
++            if name is None:
++                raise FileNotFoundError(f"No spatial upsampler weights (spatial_upscaler_x2_v1_*) in {model_dir}")
+             config_path = model_dir / f"{name}_config.json"
+             weights_path = model_dir / f"{name}.safetensors"
+             if config_path.exists():
+diff --git a/packages/ltx-pipelines-mlx/src/ltx_pipelines_mlx/iclora_utils.py b/packages/ltx-pipelines-mlx/src/ltx_pipelines_mlx/iclora_utils.py
+index d0096d2..760ed24 100644
+--- a/packages/ltx-pipelines-mlx/src/ltx_pipelines_mlx/iclora_utils.py
++++ b/packages/ltx-pipelines-mlx/src/ltx_pipelines_mlx/iclora_utils.py
+@@ -12,6 +12,7 @@ as a dataclass). Same math.
+ from __future__ import annotations
+ 
+ import logging
++import os
+ 
+ import mlx.core as mx
+ import numpy as np
+@@ -20,6 +21,12 @@ from safetensors import safe_open
+ from ltx_core_mlx.components.patchifiers import compute_video_latent_shape
+ from ltx_core_mlx.conditioning.types.attention_strength_wrapper import ConditioningItemAttentionStrengthWrapper
+ from ltx_core_mlx.conditioning.types.reference_video_cond import VideoConditionByReferenceLatent
++from ltx_core_mlx.model.video_vae.tiling import (
++    SpatialTilingConfig,
++    TemporalTilingConfig,
++    TilingConfig,
++    prepare_tiles_for_encoding,
++)
+ from ltx_core_mlx.utils.ffmpeg import probe_video_info
+ from ltx_core_mlx.utils.positions import compute_video_positions
+ from ltx_pipelines_mlx.utils.media_io import decode_video_by_frame, video_preprocess
+@@ -29,6 +36,23 @@ logger = logging.getLogger(__name__)
+ _mx_eval = getattr(mx, "eval")  # noqa: B009 -- security hook flags mx.eval pattern
+ 
+ 
++def reference_encode_tiling() -> TilingConfig | None:
++    """Opt-in tiling for the reference-video VAE encode (``LTX2_REF_ENCODE_TILE``).
++
++    Format ``PX,PX_OVERLAP,FRAMES,FRAMES_OVERLAP`` (e.g. ``512,64,48,16``). Unset keeps the
++    untiled encode. A full-resolution reference (the control-aware refine re-encodes the
++    control at the target size) can exceed the Metal working set on 16 GB Macs untiled.
++    """
++    raw = os.environ.get("LTX2_REF_ENCODE_TILE", "").strip()
++    if not raw:
++        return None
++    px, px_overlap, frames, frames_overlap = (int(v) for v in raw.split(","))
++    return TilingConfig(
++        spatial_config=SpatialTilingConfig(tile_size_in_pixels=px, tile_overlap_in_pixels=px_overlap),
++        temporal_config=TemporalTilingConfig(tile_size_in_frames=frames, tile_overlap_in_frames=frames_overlap),
++    )
++
++
+ def read_lora_reference_downscale_factor(lora_path: str) -> int:
+     """Read ``reference_downscale_factor`` from LoRA safetensors metadata (default 1)."""
+     try:
+@@ -141,7 +165,12 @@ def append_ic_lora_reference_video_conditionings(
+         video = video_preprocess(
+             decode_video_by_frame(video_path, frame_cap=vae_compatible_frames), ref_height, ref_width
+         )
+-        encoded_video = video_encoder.encode(video)
++        tiling = reference_encode_tiling()
++        if tiling is not None and len(prepare_tiles_for_encoding(video.shape, tiling)) > 1:
++            # fp32 blend buffers; back to the encoder's bf16 like the untiled encode.
++            encoded_video = video_encoder.tiled_encode(video, tiling).astype(mx.bfloat16)
++        else:
++            encoded_video = video_encoder.encode(video)
+         _mx_eval(encoded_video)
+ 
+         ref_F = encoded_video.shape[2]

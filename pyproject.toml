@@ -1,0 +1,8 @@
+# Lint settings only. scripts/pipeline.py is standard-library Python run with `uv run`.
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["ltx-2-mlx", "models", "work", "outputs", "ltx-test"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "PLC0415"]

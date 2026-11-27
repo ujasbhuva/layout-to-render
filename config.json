@@ -1,0 +1,20 @@
+{
+  "source": "inputs/source.mp4",
+  "fps": 24,
+  "scenes": [
+    {
+      "name": "scene1",
+      "start_frame": 0,
+      "frames": 240,
+      "keyframe": "inputs/keyframe_scene1.png",
+      "prompt": "A stylized animated feature film shot at night in a cozy wooden hallway: a tired, pale middle-aged man with a mustache in a grey hoodie stands by the front door with warm light glowing through its edge, beside a teenage girl in a black dress looking at her glowing phone and a sick little boy in a green dinosaur onesie, as the camera slowly pushes in. Warm practical light, soft rounded characters, rich fabric and wood textures, cinematic depth of field."
+    },
+    {
+      "name": "scene2",
+      "start_frame": 240,
+      "frames": 240,
+      "keyframe": "inputs/keyframe_scene2.png",
+      "prompt": "A stylized animated feature film shot at night in a dim boardroom: a stern woman in a black suit points accusingly across a long dark wooden table at a sweating, bald older man in glasses and a navy suit, while men in dark suits holding clipboards watch under a single hanging lamp beside a glowing red digital wall clock, as the camera slowly pushes in. Moody warm lamplight, soft rounded characters, cinematic depth of field."
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+.DS_Store
+__pycache__/
+.venv/
+.ruff_cache/
+
+# Local-only: the cloned port, model weights (~30-50 GB) and generated files
+/ltx-2-mlx/
+/models/
+/work/
+/outputs/
+/ltx-test/
+
+# Videos outside inputs/ are local scratch
+/*.mp4
